@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environment
+venv/
+churn/
+.env
+
+# Data
+data/raw/
+data/processed/
+
+# Mac
+.DS_Store
