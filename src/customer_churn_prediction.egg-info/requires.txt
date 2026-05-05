@@ -1,0 +1,17 @@
+numpy>=1.26
+pandas>=2.2
+scikit-learn>=1.4
+matplotlib>=3.8
+seaborn>=0.13
+xgboost>=2.0
+joblib>=1.4
+pyyaml>=6.0
+
+[dev]
+pytest>=8.0
+black>=24.0
+isort>=5.13
+ruff>=0.6
+pre-commit>=3.7
+ipykernel>=6.29
+jupyter>=1.0

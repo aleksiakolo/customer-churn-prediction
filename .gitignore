@@ -1,20 +1,28 @@
-# Python
+.git
+.gitignore
+
 __pycache__/
-*.pyc
+*.py[cod]
 *.pyo
 *.pyd
 
-# Jupyter
-.ipynb_checkpoints/
-
-# Environment
+.venv/
 venv/
-churn/
 .env
+.churn/
 
-# Data
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
 data/raw/
+data/interim/
 data/processed/
+outputs/
+reports/figures/
+models/
 
-# Mac
+*.log
+*.tmp
 .DS_Store
