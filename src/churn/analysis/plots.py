@@ -631,3 +631,117 @@ def plot_feature_importance_comparison(
     plt.tight_layout()
 
     return ax
+
+
+def plot_permutation_importance(
+    permutation_df: pd.DataFrame,
+    title: str = "Permutation Importance",
+    top_n: int = 15,
+) -> Any:
+    """Plot permutation importance with standard-deviation error bars.
+
+    Args:
+        permutation_df: Output of ``compute_permutation_importance`` with
+            ``feature``, ``importance_mean``, and ``importance_std`` columns.
+        title: Plot title.
+        top_n: Number of top features to plot.
+
+    Returns:
+        Matplotlib axes object.
+    """
+    plot_df = permutation_df.sort_values(
+        by="importance_mean",
+        ascending=True,
+    ).tail(top_n)
+
+    plt.figure(figsize=(8, 8))
+    ax = plt.gca()
+    ax.barh(
+        plot_df["feature"],
+        plot_df["importance_mean"],
+        xerr=plot_df["importance_std"],
+        color="#4c72b0",
+    )
+    ax.set_title(title)
+    ax.set_xlabel("Mean score drop when feature is permuted")
+    ax.set_ylabel("Feature")
+    plt.tight_layout()
+
+    return ax
+
+
+def plot_shap_bar(
+    shap_importance_df: pd.DataFrame,
+    title: str = "Mean Absolute SHAP Importance",
+    top_n: int = 15,
+) -> Any:
+    """Plot mean absolute SHAP value per feature.
+
+    Args:
+        shap_importance_df: Output of ``mean_abs_shap_importance`` with
+            ``feature`` and ``mean_abs_shap`` columns.
+        title: Plot title.
+        top_n: Number of top features to plot.
+
+    Returns:
+        Matplotlib axes object.
+    """
+    plot_df = shap_importance_df.sort_values(
+        by="mean_abs_shap",
+        ascending=True,
+    ).tail(top_n)
+
+    plt.figure(figsize=(8, 8))
+    ax = plot_df.set_index("feature")["mean_abs_shap"].plot(
+        kind="barh", color="#dd8452"
+    )
+    ax.set_title(title)
+    ax.set_xlabel("Mean |SHAP value|")
+    ax.set_ylabel("Feature")
+    plt.tight_layout()
+
+    return ax
+
+
+def plot_importance_method_comparison(
+    comparison_df: pd.DataFrame,
+    model_name: str,
+    top_n: int = 15,
+) -> Any:
+    """Compare normalized importance methods for a single model.
+
+    Args:
+        comparison_df: Long importance table with ``feature``, ``importance``,
+            ``method``, and ``model`` columns.
+        model_name: Model to plot.
+        top_n: Number of top features (by mean importance across methods).
+
+    Returns:
+        Matplotlib axes object.
+    """
+    model_df = comparison_df[comparison_df["model"] == model_name]
+
+    top_features = (
+        model_df.groupby("feature")["importance"]
+        .mean()
+        .sort_values(ascending=False)
+        .head(top_n)
+        .index.tolist()
+    )
+
+    plot_df = model_df[model_df["feature"].isin(top_features)]
+
+    plt.figure(figsize=(10, 8))
+    ax = sns.barplot(
+        data=plot_df,
+        x="importance",
+        y="feature",
+        hue="method",
+        order=top_features,
+    )
+    ax.set_title(f"Importance Method Comparison: {model_name}")
+    ax.set_xlabel("Normalized importance share")
+    ax.set_ylabel("Feature")
+    plt.tight_layout()
+
+    return ax

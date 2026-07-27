@@ -4,6 +4,7 @@ import argparse
 from pathlib import Path
 
 from churn.analysis.eda import run_eda_summary
+from churn.analysis.interpretability import run_interpretability_analysis
 from churn.features.splitting import run_modeling_prep
 from churn.modeling.ensemble import run_ensemble_modeling
 from churn.modeling.train import run_advanced_models, run_baseline_modeling
@@ -116,6 +117,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Path to the YAML config file.",
     )
 
+    interpret_parser = subparsers.add_parser(
+        "interpret",
+        help="Run SHAP and permutation-importance analysis on tuned models.",
+    )
+    interpret_parser.add_argument(
+        "--config",
+        type=Path,
+        default=Path("configs/default.yaml"),
+        help="Path to the YAML config file.",
+    )
+
     all_parser = subparsers.add_parser(
         "all",
         help="Run the full churn pipeline from preprocessing through ensemble modeling.",
@@ -196,6 +208,14 @@ def main() -> None:
         print("Ensemble modeling complete.")
         print(outputs["ensemble_results"])
 
+    elif args.command == "interpret":
+        outputs = run_interpretability_analysis(args.config)
+        print("Interpretability analysis complete.")
+        print(f"Saved comparison table to: {outputs['comparison_path']}")
+        for model_name, model_summary in outputs["summary"]["models"].items():
+            explainer = model_summary["shap_explainer"] or "permutation-only"
+            print(f"- {model_name}: SHAP={explainer}")
+
     elif args.command == "all-fast":
         run_data_audit(args.config)
         run_preprocessing_pipeline(args.config)
@@ -214,6 +234,7 @@ def main() -> None:
         run_advanced_models(args.config)
         run_hyperparameter_tuning(args.config)
         run_ensemble_modeling(args.config)
+        run_interpretability_analysis(args.config)
         print("Full churn pipeline complete.")
 
 

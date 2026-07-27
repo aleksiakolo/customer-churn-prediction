@@ -1,10 +1,16 @@
-.PHONY: install install-dev test format lint precommit docker-build docker-run clean
+.PHONY: install install-dev test format lint precommit tune interpret docker-build docker-run clean
 
 install:
 	pip install -r requirements.txt
 
 test:
 	PYTHONPATH=src pytest tests
+
+tune:
+	PYTHONPATH=src churn tune --config configs/default.yaml
+
+interpret:
+	PYTHONPATH=src churn interpret --config configs/default.yaml
 
 format:
 	black src tests

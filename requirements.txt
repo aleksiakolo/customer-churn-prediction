@@ -77,3 +77,12 @@ wheel==0.44.0
 xxhash==3.5.0
 yarl==1.17.1
 pre-commit
+
+# Bayesian hyperparameter search and model interpretability
+scikit-optimize==0.10.2
+pyaml==26.2.1
+shap==0.52.0
+slicer==0.0.8
+numba==0.65.1
+llvmlite==0.47.0
+cloudpickle==3.1.2

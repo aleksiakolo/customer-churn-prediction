@@ -18,7 +18,7 @@ from churn.modeling.train import (
     load_modeling_splits,
     predict_labels_and_probabilities,
 )
-from churn.utils import ensure_directory, save_json
+from churn.utils import ensure_directory, make_json_safe, save_json
 
 
 def build_tunable_models(config: Config) -> dict[str, Any]:
@@ -73,9 +73,59 @@ def get_param_grid(config: Config, model_name: str) -> dict[str, list[Any]]:
     return dict(all_grids.get(model_name, {}))
 
 
+def build_dimension(spec: dict[str, Any]) -> Any:
+    """Convert a config dimension spec into a scikit-optimize dimension.
+
+    Args:
+        spec: Dimension specification with a ``type`` key and bounds or values.
+
+    Returns:
+        A scikit-optimize ``Real``, ``Integer``, or ``Categorical`` dimension.
+    """
+    from skopt.space import Categorical, Integer, Real
+
+    dim_type = str(spec["type"]).lower()
+
+    if dim_type == "real":
+        return Real(
+            float(spec["low"]),
+            float(spec["high"]),
+            prior=str(spec.get("prior", "uniform")),
+        )
+
+    if dim_type == "integer":
+        return Integer(int(spec["low"]), int(spec["high"]))
+
+    if dim_type == "categorical":
+        values = [
+            tuple(value) if isinstance(value, list) else value
+            for value in spec["values"]
+        ]
+        return Categorical(values)
+
+    raise ValueError(f"Unknown search-space dimension type: {dim_type}")
+
+
+def get_bayes_space(config: Config, model_name: str) -> dict[str, Any]:
+    """Read and build a model's Bayesian search space from config.
+
+    Args:
+        config: Project configuration dictionary.
+        model_name: Name of the model.
+
+    Returns:
+        Mapping from hyperparameter name to scikit-optimize dimension.
+    """
+    tuning_config = config.get("tuning", {})
+    all_spaces = tuning_config.get("bayes_spaces", {})
+    space_spec = all_spaces.get(model_name, {})
+
+    return {name: build_dimension(spec) for name, spec in space_spec.items()}
+
+
 def run_model_search(
     model: Any,
-    param_grid: dict[str, list[Any]],
+    param_grid: dict[str, Any],
     X_train: pd.DataFrame,
     y_train: pd.Series,
     scoring: str,
@@ -84,23 +134,24 @@ def run_model_search(
     random_state: int,
     search_type: str,
     n_iter: int,
-) -> GridSearchCV | RandomizedSearchCV:
-    """Run grid search or randomized search for one model.
+) -> Any:
+    """Run grid, randomized, or Bayesian search for one model.
 
     Args:
         model: Unfitted model object.
-        param_grid: Hyperparameter grid or distribution.
+        param_grid: Hyperparameter grid, distribution, or Bayesian search space.
         X_train: Training feature matrix.
         y_train: Training target vector.
         scoring: Scikit-learn scoring metric.
         cv: Number of cross-validation folds.
         n_jobs: Number of parallel jobs.
-        random_state: Random seed for randomized search.
-        search_type: Either grid or randomized.
-        n_iter: Number of randomized search iterations.
+        random_state: Random seed for randomized and Bayesian search.
+        search_type: One of ``grid``, ``randomized``, or ``bayesian``.
+        n_iter: Number of search iterations (randomized and Bayesian search).
 
     Returns:
-        Fitted search object.
+        Fitted search object exposing ``best_estimator_``, ``best_params_``,
+        and ``best_score_``.
     """
     if search_type == "grid":
         search = GridSearchCV(
@@ -109,6 +160,19 @@ def run_model_search(
             scoring=scoring,
             cv=cv,
             n_jobs=n_jobs,
+            return_train_score=True,
+        )
+    elif search_type == "bayesian":
+        from skopt import BayesSearchCV
+
+        search = BayesSearchCV(
+            estimator=model,
+            search_spaces=param_grid,
+            n_iter=n_iter,
+            scoring=scoring,
+            cv=cv,
+            n_jobs=n_jobs,
+            random_state=random_state,
             return_train_score=True,
         )
     else:
@@ -129,7 +193,7 @@ def run_model_search(
 
 
 def summarize_search_result(
-    search: GridSearchCV | RandomizedSearchCV,
+    search: Any,
     model_name: str,
     validation_metrics: dict[str, Any],
 ) -> dict[str, Any]:
@@ -146,7 +210,7 @@ def summarize_search_result(
     summary = {
         "model": model_name,
         "best_cv_score": float(search.best_score_),
-        "best_params": search.best_params_,
+        "best_params": make_json_safe(dict(search.best_params_)),
     }
 
     for key, value in validation_metrics.items():
@@ -221,6 +285,9 @@ def run_hyperparameter_tuning(
     search_type = str(tuning_config.get("search_type", "randomized"))
     n_iter = int(tuning_config.get("n_iter", 25))
 
+    if search_type == "bayesian":
+        n_iter = int(tuning_config.get("bayes_n_iter", n_iter))
+
     output_dir = resolve_path(config, tuning_config.get("output_dir", "outputs/tuning"))
     models_dir = resolve_path(config, tuning_config.get("models_dir", "models/tuned"))
 
@@ -253,11 +320,15 @@ def run_hyperparameter_tuning(
 
     for model_name in model_names:
         model = candidate_models[model_name]
-        param_grid = get_param_grid(config, model_name)
+
+        if search_type == "bayesian":
+            search_definition = get_bayes_space(config, model_name)
+        else:
+            search_definition = get_param_grid(config, model_name)
 
         search = run_model_search(
             model=model,
-            param_grid=param_grid,
+            param_grid=search_definition,
             X_train=X_train,
             y_train=y_train,
             scoring=scoring,

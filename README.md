@@ -235,6 +235,7 @@ churn baseline
 churn advanced-models
 churn tune
 churn ensemble
+churn interpret
 churn all-fast
 churn all
 ```
@@ -395,6 +396,18 @@ churn tune --config configs/default.yaml
 
 This tunes configured models using cross-validation.
 
+By default it uses **Bayesian optimization** (scikit-optimize `BayesSearchCV`),
+which models the relationship between hyperparameters and validation score and
+proposes the next configuration to try, instead of sampling blindly. This is
+more sample-efficient than the previous randomized/grid search. The optimizer
+is selected with `tuning.search_type` in `configs/default.yaml`:
+
+```text
+bayesian    -> BayesSearchCV over tuning.bayes_spaces (default)
+randomized  -> RandomizedSearchCV over tuning.param_grids
+grid        -> GridSearchCV over tuning.param_grids
+```
+
 Output folders:
 
 ```text
@@ -451,6 +464,43 @@ models/ensemble/stacking_ensemble.joblib
 
 ---
 
+### 9. Run interpretability analysis
+
+```bash
+churn interpret --config configs/default.yaml
+```
+
+This loads the tuned models and explains them on the validation split using
+two complementary methods:
+
+* **Permutation importance** (model agnostic, computed for every tuned model).
+* **SHAP** feature contributions (exact tree explainer for Random Forest and
+  XGBoost, linear explainer for Logistic Regression; the neural network is
+  covered by permutation importance).
+
+Each method is normalized to a comparable importance share and combined with
+the models' built-in importances/coefficients into a single comparison table.
+
+Output folder:
+
+```text
+outputs/interpretability/
+```
+
+Example outputs:
+
+```text
+outputs/interpretability/permutation_importance_<model>.csv
+outputs/interpretability/shap_mean_abs_<model>.csv
+outputs/interpretability/feature_importance_methods_comparison.csv
+outputs/interpretability/interpretability_summary.json
+```
+
+Note: `churn interpret` requires `churn tune` to have produced the tuned
+models under `models/tuned/`.
+
+---
+
 ## Fast vs Full Pipeline
 
 ### Fast pipeline
@@ -476,7 +526,8 @@ This skips slower tuning and ensemble steps.
 churn all --config configs/default.yaml
 ```
 
-Runs the full workflow, including tuning and ensemble modeling.
+Runs the full workflow, including tuning, ensemble modeling, and
+interpretability analysis.
 
 This can take longer because hyperparameter tuning uses cross-validation.
 
@@ -495,9 +546,10 @@ The notebooks provide a readable walkthrough of the pipeline.
 | `05_modeling_prep.ipynb`                | Feature selection and train/validation/test split creation               |
 | `06_baseline_modeling.ipynb`            | Logistic Regression baseline                                             |
 | `07_advanced_models.ipynb`              | Random Forest, XGBoost, Neural Network comparison                        |
-| `08_hyperparameter_tuning.ipynb`        | Cross-validated tuning workflow                                          |
+| `08_hyperparameter_tuning.ipynb`        | Bayesian / cross-validated tuning workflow                               |
 | `09_ensemble_modeling.ipynb`            | Weighted, soft-voting, and stacking ensembles                            |
 | `10_final_evaluation_diagnostics.ipynb` | Error analysis, calibration, probability diagnostics, feature importance |
+| `11_interpretability_and_bayesian_search.ipynb` | Bayesian search results, SHAP, and permutation importance        |
 
 The notebooks call functions from `src/churn/` instead of duplicating all logic inside notebook cells.
 
@@ -531,12 +583,16 @@ splitting.py
 
 ### `src/churn/analysis/`
 
-EDA utilities.
+EDA, metrics, plotting, diagnostics, and interpretability utilities.
 
 Key files:
 
 ```text
 eda.py
+metrics.py
+plots.py
+diagnostics.py
+interpretability.py
 ```
 
 ### `src/churn/modeling/`
@@ -720,6 +776,15 @@ models/tuned/
 ```text
 outputs/ensemble/
 models/ensemble/
+```
+
+### Interpretability outputs
+
+```text
+outputs/interpretability/permutation_importance_<model>.csv
+outputs/interpretability/shap_mean_abs_<model>.csv
+outputs/interpretability/feature_importance_methods_comparison.csv
+outputs/interpretability/interpretability_summary.json
 ```
 
 ### Final diagnostics
